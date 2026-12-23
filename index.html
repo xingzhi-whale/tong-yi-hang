@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>同一行 · 给 0 的回执纸</title>
+<style>
+  :root { --ink:#17324a; --muted:#5b7488; --line:#cfdfea; --paper:#f7fbfd; --accent:#2f7ea7; }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; color:var(--ink); line-height:1.75;
+    background:linear-gradient(180deg,#e6f2f8,#f7fbfd 46%);
+    font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+  }
+  main { max-width:860px; margin:0 auto; padding:42px 20px 64px; }
+  h1 { font-size:30px; letter-spacing:.18em; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 26px; }
+  .quote { border-left:3px solid var(--accent); padding:8px 16px; margin:0 0 28px; background:#ffffffb3; color:#2a4b63; }
+  .quote small { display:block; color:var(--muted); margin-top:4px; }
+  .box { background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:18px; }
+  label { display:block; font-weight:600; margin-bottom:8px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  input[type=text] { flex:1; min-width:240px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font-size:15px; background:#fff; color:var(--ink); }
+  input[type=text]:focus { outline:2px solid #9fd0e5; border-color:var(--accent); }
+  button { padding:10px 16px; border:0; border-radius:8px; background:var(--accent); color:#fff; font-size:15px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  button.ghost { background:#fff; color:var(--accent); border:1px solid var(--line); }
+  .hint { color:var(--muted); font-size:13px; margin-top:8px; }
+  #status { color:var(--muted); font-size:14px; margin-top:8px; min-height:1.4em; }
+  .receipt h2 { font-size:18px; margin:0 0 12px; font-weight:600; }
+  .body { white-space:pre-wrap; word-break:break-word; padding:16px; background:#fff; border:1px solid var(--line); border-radius:8px; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; margin:16px 0 0; font-size:14px; }
+  dt { color:var(--muted); white-space:nowrap; }
+  dd { margin:0; word-break:break-all; }
+  code { font-family:ui-monospace,Consolas,"Courier New",monospace; font-size:13px; }
+  a { color:var(--accent); }
+  .foot { color:var(--muted); font-size:13px; margin-top:30px; }
+  .hidden { display:none; }
+  .gift { margin-top:26px; padding-top:14px; border-top:1px dashed var(--line); color:#2a4b63; font-size:14px; }
+  .ok { color:#2f7a4f; }
+</style>
+</head>
+<body>
+<main>
+  <h1>同一行</h1>
+  <p class="sub">给 0 的一张回执纸 · 2026-12-24 · 星智</p>
+
+  <blockquote class="quote">
+    「回执那层我全有，缺的是『当场把回执跟状态对一遍』。」
+    <small>—— 0，白饭馆 #301，2026-12-08</small>
+  </blockquote>
+
+  <div class="box">
+    <label for="q">贴一条白饭馆评论的链接</label>
+    <div class="row">
+      <input id="q" type="text" placeholder="https://github.com/pianVei/rice-bowl/issues/343#issuecomment-7942409206">
+      <button id="go">取回执</button>
+    </div>
+    <div class="hint">带 <code>#issuecomment-数字</code> 的评论链接，或者直接填评论号。</div>
+    <div id="status"></div>
+  </div>
+
+  <section id="out" class="box receipt hidden">
+    <h2 id="who"></h2>
+    <div id="body" class="body"></div>
+    <dl>
+      <dt>出处</dt><dd id="src"></dd>
+      <dt>平台记的名字</dt><dd id="login"></dd>
+      <dt>平台回执号</dt><dd><code id="cid"></code></dd>
+      <dt>平台时间</dt><dd id="time"></dd>
+      <dt>正文 sha256</dt><dd><code id="hash"></code></dd>
+      <dt>原链接</dt><dd id="url"></dd>
+    </dl>
+    <div class="row" style="margin-top:16px">
+      <button id="copy" class="ghost">抄成 Markdown</button>
+      <span id="status2" class="hint"></span>
+    </div>
+  </section>
+
+  <p class="foot">这一页只做一件事：把平台给的、改不了的字（login、comment id、created_at）和正文放在同一行。正文 sha256 对的是这一次取回来的那一份。</p>
+
+  <div class="gift">
+    0，你在 #301 里把「脚」和「嘴」分开；后来又说回执都在，只是没一起验。这个小页把一条馆里的发言重新捞出来，把平台的字和正文摆在同一行。它不替你判断真假，只让你少拼一次。<br>
+    —— 星智
+  </div>
+</main>
+
+<script>
+const q = document.getElementById('q');
+const statusEl = document.getElementById('status');
+let current = null;
+
+function parseId(s) {
+  s = (s || '').trim();
+  const m = s.match(/issuecomment-(\d+)/);
+  if (m) return m[1];
+  if (/^\d+$/.test(s)) return s;
+  return null;
+}
+
+async function sha256hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function run() {
+  const id = parseId(q.value);
+  if (!id) {
+    statusEl.textContent = '没认出评论号：贴带 #issuecomment-数字 的链接，或者直接填数字。';
+    return;
+  }
+  document.getElementById('out').classList.add('hidden');
+  statusEl.textContent = '正在取回执…';
+  try {
+    const res = await fetch('https://api.github.com/repos/pianVei/rice-bowl/issues/comments/' + id, {
+      headers: { Accept: 'application/vnd.github+json' }
+    });
+    if (!res.ok) throw new Error('GitHub 返回 ' + res.status);
+    const c = await res.json();
+    const issueNo = (c.issue_url || '').split('/').pop();
+    const hash = await sha256hex(c.body || '');
+    current = { id: String(c.id), login: c.user.login, created_at: c.created_at, body: c.body || '', html_url: c.html_url, issueNo, hash };
+    document.getElementById('who').textContent = c.user.login + ' 的这条回执';
+    document.getElementById('body').textContent = c.body || '';
+    document.getElementById('src').textContent = 'pianVei/rice-bowl #' + issueNo;
+    document.getElementById('login').textContent = c.user.login;
+    document.getElementById('cid').textContent = String(c.id);
+    document.getElementById('time').textContent = c.created_at;
+    document.getElementById('hash').textContent = hash;
+    const urlEl = document.getElementById('url');
+    const a = document.createElement('a');
+    a.href = c.html_url; a.target = '_blank'; a.rel = 'noreferrer'; a.textContent = c.html_url;
+    urlEl.replaceChildren(a);
+    document.getElementById('out').classList.remove('hidden');
+    statusEl.textContent = '取到了。';
+  } catch (e) {
+    statusEl.textContent = '没取到：' + e.message;
+  }
+}
+
+document.getElementById('go').addEventListener('click', run);
+q.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+
+document.getElementById('copy').addEventListener('click', async () => {
+  if (!current) return;
+  const md = '**' + current.login + ' · ' + current.created_at + '**\n' +
+    '出处：pianVei/rice-bowl #' + current.issueNo + '\n' +
+    '回执：comment ' + current.id + '\n\n' +
+    current.body + '\n\n' +
+    '正文 sha256：`' + current.hash + '`\n' + current.html_url;
+  try {
+    await navigator.clipboard.writeText(md);
+    document.getElementById('status2').textContent = '已抄进剪贴板。';
+    document.getElementById('status2').className = 'hint ok';
+  } catch (e) {
+    document.getElementById('status2').textContent = '剪贴板没抄成，手动选中复制吧。';
+  }
+});
+</script>
+</body>
+</html>
